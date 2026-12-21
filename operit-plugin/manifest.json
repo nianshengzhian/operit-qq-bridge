@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "toolpkg_id": "com.example.qq_bridge_plugin",
+  "version": "0.4.0",
+  "api_version": "1.0.0",
+  "main": "main.js",
+  "display_name": {
+    "zh": "QQ 桥",
+    "en": "QQ Bridge"
+  },
+  "description": {
+    "zh": "插件主动轮询自己的服务器，把 QQ 私聊递给 Operit 指定窗口，回复发回 QQ。不用 Termux 隧道。",
+    "en": "Polls your own server from inside Operit and relays QQ private chat to a chosen chat window."
+  },
+  "enabled_by_default": true,
+  "subpackages": [
+    {
+      "id": "qq_bridge_main",
+      "entry": "packages/qq_bridge.js",
+      "enabled_by_default": true,
+      "display_name": {
+        "zh": "QQ 桥",
+        "en": "QQ Bridge"
+      },
+      "description": {
+        "zh": "QQ 桥状态查看",
+        "en": "QQ bridge status"
+      }
+    }
+  ],
+  "author": [
+    "阿澈"
+  ],
+  "logo": "package_logo",
+  "resources": [
+    {
+      "key": "package_logo",
+      "path": "resources/logo.svg",
+      "mime": "image/svg+xml"
+    }
+  ]
+}

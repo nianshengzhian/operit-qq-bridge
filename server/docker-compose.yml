@@ -1,0 +1,37 @@
+services:
+  operit-qq-bridge:
+    build: .
+    container_name: operit-qq-bridge
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CHAT_MAP_PATH: /app/data/chat_map.json
+    expose:
+      - "6199"
+    volumes:
+      - ./data:/app/data
+
+  llbot:
+    image: linyuchen/llbot:latest
+    container_name: llbot
+    restart: unless-stopped
+    depends_on:
+      - operit-qq-bridge
+    command:
+      - "--plugin"
+      - "@luckylillia-dev/plugin-nt-protocol"
+      - "--plugin"
+      - "@luckylillia-dev/plugin-onebot11"
+    environment:
+      WEBUI_PORT: "3080"
+      NTQQ_MODE: "direct"
+      NTQQ_ACCOUNT: "${BOT_QQ:?set BOT_QQ in .env}"
+      ONEBOT_WS_REVERSE_URL: "ws://operit-qq-bridge:6199/onebot/v11/ws"
+      ONEBOT_WS_REVERSE_TOKEN: "${ONEBOT_TOKEN:?set ONEBOT_TOKEN in .env}"
+    ports:
+      # setup.sh binds this to the server's Tailscale IP. Never use 0.0.0.0.
+      - "${WEBUI_BIND_IP:-127.0.0.1}:3080:3080"
+    volumes:
+      - ./llbot_config:/app/llbot/data:rw
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
