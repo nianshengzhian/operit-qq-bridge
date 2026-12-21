@@ -26,9 +26,47 @@
 
 ## 第 1 步：把代码放到服务器上
 
-1. SSH 登录你的服务器（云厂商控制台里一般有「远程连接」，或者自己电脑开终端 `ssh ubuntu@你的服务器地址`）。
-2. 确认 Docker 装好了，敲 `docker --version`，能显示版本号就行。没有的话按 Docker 官方文档装。
-3. 把本仓库下载到服务器：
+先说清两个词：**SSH** 就是远程登录服务器敲命令的通道；**Docker** 是在服务器上跑程序的盒子，本教程的两个服务都装在盒子里，你不用自己装 Python 之类的环境。
+
+### 1.1 登录服务器（小白版，二选一）
+
+**方法 A：云厂商控制台远程连接（最省事，不用装任何东西）**
+
+1. 打开你买服务器的云厂商网站 / App，登录后进「控制台」，找到你的服务器（轻量应用服务器 / 云服务器，不同厂商名字略有不同）。
+2. 点进服务器详情页，找「远程连接」「登录」「WebShell」这类入口（不同厂商叫法不一样，认准是打开一个黑色命令窗口的那个）。
+3. 按提示输入服务器的登录用户名和密码（买的时候设的；忘了就在控制台里重置密码）。用户名常见是 `ubuntu` 或 `root`，控制台详情页一般会写。
+4. 看到一个黑底白字的窗口、能敲命令，就是登录成功了。下面所有「在服务器上敲」的命令，都敲在这里，一行一行复制粘贴、回车。
+
+**方法 B：自己电脑终端 SSH**
+
+1. Windows 按 `Win+R` 输入 `powershell` 回车；Mac 打开「终端」。
+2. 敲 `ssh ubuntu@你的服务器地址` 回车（用户名按你的服务器改，地址是公网 IP 或域名）。
+3. 第一次连会问 `Are you sure you want to continue connecting?`，敲 `yes` 回车；然后输服务器密码（输的时候屏幕不显示字符，是正常的，输完回车）。
+
+两种方法效果一样，方法 A 不用记命令，推荐小白用 A。注意：密码不要发给任何人，截图前把服务器地址遮住。
+
+### 1.2 确认 Docker 装好了
+
+在服务器窗口敲：
+
+```bash
+docker --version
+docker compose version
+```
+
+两条都能显示版本号，就装好了，直接跳到 1.3。如果提示 `command not found`，就是没装，Ubuntu 上这样装（一条一条敲，中间要输密码 / 确认就按回车）：
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo usermod -aG docker $USER
+```
+
+装完**退出重新登录一次服务器**（关掉远程连接窗口再打开，或重新 SSH），再敲 `docker --version` 确认。有些云厂商的系统镜像自带 Docker，有些在控制台里有「一键安装 Docker」之类的选项，能用那个也行。实在装不上，先看报错最后一行写了什么，常见是网络拉不到软件源，换个时间重试。
+
+### 1.3 下载本仓库
+
 
 ```bash
 git clone https://github.com/你的账号/operit-qq-bridge.git
@@ -150,8 +188,54 @@ ssh -L 3080:127.0.0.1:3080 ubuntu@你的服务器地址
 
 做法任选一种，目标是得到一个 `https://你的域名` 地址，访问它能转发到服务器的 6198 端口：
 
-1. **有域名**：域名解析到服务器 IP，装 Caddy 或 Nginx 反向代理到 `127.0.0.1:6198`，证书用 Let's Encrypt 自动签。Caddy 最省事，一行配置搞定自动 HTTPS。
-2. **没域名**：用免费子域名 + 自动证书服务，原理一样。
+1. **有域名**：域名解析到服务器 IP，用 Caddy 反向代理到 `127.0.0.1:6198`，证书自动签。下面给现成写法。
+2. **没域名**：用免费子域名 + 自动证书服务，原理一样，把下面配置里的域名换成你的子域名即可。
+
+### Caddy 现成配置（照抄改域名）
+
+前提：域名已经解析到这台服务器（在域名服务商后台加一条 A 记录指向服务器公网 IP，等几分钟生效），云厂商防火墙放行 80 和 443 端口。
+
+1. 装 Caddy（Ubuntu）：
+
+```bash
+sudo apt update
+sudo apt install -y caddy
+```
+
+2. 打开 Caddy 的配置文件（位置固定是 `/etc/caddy/Caddyfile`）：
+
+```bash
+sudo nano /etc/caddy/Caddyfile
+```
+
+3. 把文件里原有的内容删掉，整段换成下面这样，**只改第一行的域名**，其余照抄：
+
+```caddyfile
+你的域名 {
+    reverse_proxy 127.0.0.1:6198
+}
+```
+
+比如域名是 `bridge.example.com`，就写：
+
+```caddyfile
+bridge.example.com {
+    reverse_proxy 127.0.0.1:6198
+}
+```
+
+4. 保存退出（nano 里按 Ctrl+O、回车、Ctrl+X），然后重启 Caddy 让配置生效：
+
+```bash
+sudo systemctl restart caddy
+sudo systemctl status caddy
+```
+
+看到 `active (running)` 就是起来了。Caddy 会自动去申请 HTTPS 证书，第一次可能要等一两分钟。
+
+5. 验证：浏览器打开 `https://你的域名`，能打开、地址栏有锁标志、不报证书错误，就通了（页面内容是什么不重要，重要的是不是连接失败 / 证书错误）。打不开先查：域名解析对不对、防火墙 80/443 放行没有、`sudo journalctl -u caddy -n 50` 看 Caddy 日志报错。
+
+以后改了配置，重复第 4 步重启即可。6198 本身不要在防火墙放行，只让 Caddy 在本机转发。
 
 配好后在浏览器打开 `https://你的域名/health`（如果桥接服务有健康检查路径）或直接打开域名，看到不是连接失败，就说明通了。云厂商防火墙记得放行 443 端口；6198 本身不要直接对公网裸奔，只让反代在内网转发。
 
@@ -167,23 +251,48 @@ ssh -L 3080:127.0.0.1:3080 ubuntu@你的服务器地址
 | `operitToken` | Operit 本地接口 token | 见下面 |
 | `operitLocal` | Operit 本地接口地址，一般是 `http://127.0.0.1:8090` 这类本机地址 | 按 Operit 设置里显示的端口填 |
 
-**chatId 怎么找**：在 Operit 里打开你想接 QQ 的那个对话窗口，窗口信息/设置里能看到对话 ID（一串带连字符的编号），复制过来。接哪个窗口，QQ 消息就进哪个窗口，角色和记忆都是那个窗口的，所以选你平时和 AI 聊的正式窗口，别选错。
+**chatId 怎么找**：chatId 就是 Operit 里某个对话窗口的编号（一串带连字符的编号，形如 `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`）。找法：在 Operit 里打开你想接 QQ 的那个对话窗口，在窗口的信息 / 设置里找对话 ID 并复制（不同 Operit 版本显示的位置可能不一样，认准带连字符的那串编号；如果窗口信息里没显示，先升级 Operit 到最新版再找）。接哪个窗口，QQ 消息就进哪个窗口，角色和记忆都是那个窗口的，所以选你平时和 AI 聊的正式窗口，别选错，也别把 ID 截图发给别人。
 
-**operitToken 怎么开**：打开 Operit 设置，找到「外部 HTTP / 本地 API」相关开关，打开它，页面会显示 token 和本地地址（端口）。token 复制到 `operitToken`，地址填到 `operitLocal`。这个开关关着的话，文字可能还能走，但图片消息发不进去。
+**operitToken 怎么开**：打开 Operit 的设置，在设置里找「外部 HTTP / 本地 API」相关的开关（不同版本名字和位置可能略有不同，认准是开本地接口、会显示 token 和端口的那个），打开它，页面会显示 token 和本地地址（端口）。token 复制到 `operitToken`，地址填到 `operitLocal`（形如 `http://127.0.0.1:端口`，端口以你设置页面显示的为准，不要照抄别人的）。这个开关关着的话，文字可能还能走，但图片消息发不进去。token 等同密码，不要发给任何人。
 
 ## 第 7 步：打包插件并导入 Operit
 
-1. 在电脑上打包（`.toolpkg` 就是 zip 改后缀）：
+`.toolpkg` 本质就是一个 zip 压缩包改了后缀。打包就是把 `operit-plugin/` 里的 `manifest.json`、`main.js`、`packages`、`resources` 压成一个包。注意：`manifest.json` 必须在压缩包的最外层，不能多套一层文件夹，否则导入会失败。
+
+**方法 A：电脑打包**
 
 ```bash
 cd operit-plugin
 zip -r qq-bridge.toolpkg manifest.json main.js packages resources
 ```
 
-2. 把 `qq-bridge.toolpkg` 传到手机（微信文件传输、数据线、网盘都行）。
-3. 手机上打开 Operit，进包管理，点导入，选这个文件。
-4. 导入成功后确认插件开关是打开的，版本对得上。
-5. **注意**：填了真实口令的包等同密码，不要公开分享，不要传到公开仓库。
+再把 `qq-bridge.toolpkg` 传到手机（微信文件传输、数据线、网盘都行）。
+
+**方法 B：服务器上打包再下载（没电脑也能用）**
+
+在服务器窗口敲（在仓库目录里）：
+
+```bash
+cd operit-plugin
+zip -r qq-bridge.toolpkg manifest.json main.js packages resources
+ls -lh qq-bridge.toolpkg
+```
+
+看到文件生成了，再把它下载到手机：可以用云厂商控制台的文件下载功能，或者在服务器上临时开个下载（用完立刻关，别长期开着）。下载到手机后就是一个 `.toolpkg` 文件。
+
+**方法 C：纯手机打包**
+
+1. 先把仓库的 `operit-plugin/` 文件夹弄到手机上（浏览器打开仓库页面下载 ZIP 再解压，或从服务器下载这个文件夹），并按第 6 步把 `main.js` 里的 `CONFIG` 填好（手机上用文本编辑器打开 `main.js` 改，保存）。
+2. 打开手机文件管理器，进 `operit-plugin` 文件夹，**全选里面的文件和文件夹**（`manifest.json`、`main.js`、`packages`、`resources`），选「压缩」生成一个 `.zip`。关键是全选里面的内容压缩，不要压缩外层文件夹本身。
+3. 把生成的 zip 文件重命名，后缀从 `.zip` 改成 `.toolpkg`（文件管理器里长按文件 → 重命名；如果看不到后缀，先在文件管理器设置里打开「显示文件扩展名」）。
+4. 改好就是安装包了。
+
+然后导入：
+
+1. 手机上打开 Operit，进包管理，点导入，选这个 `.toolpkg` 文件。
+2. 导入成功后确认插件开关是打开的，版本对得上。
+3. 导入失败先查：是不是多套了一层文件夹、`manifest.json` 是不是在包的最外层、后缀是不是 `.toolpkg`。
+4. **注意**：填了真实口令的包等同密码，不要公开分享，不要传到公开仓库。
 
 ## 第 8 步：发第一条 QQ 测试
 
@@ -215,6 +324,19 @@ zip -r qq-bridge.toolpkg manifest.json main.js packages resources
 
 **改了配置不生效**
 服务器改 `.env` 后要 `docker compose up -d` 重启容器；插件改 `CONFIG` 后要重新打包、重新导入覆盖。两边的口令改了一边，另一边必须同步改。
+
+---
+
+## 换掉 LLBot 还能用吗（协议说明）
+
+先说清插件连的是谁：**手机插件不直接连 LLBot**。插件只连你服务器上的桥接服务接口（第 5 步的 HTTPS 地址）；真正连 QQ 的是服务器半边，服务器半边通过 **OneBot v11** 协议和 LLBot 说话。链路是：QQ ↔ LLBot（OneBot v11）↔ 服务器桥接服务 ↔ 手机插件 ↔ Operit。
+
+所以换登录 QQ 的程序时，看它说的是不是 OneBot v11：
+
+- **换其他 OneBot v11 实现**（比如 NapCat、Lagrange 等支持 OneBot v11 的程序）：只要服务器半边能对接上它（地址、端口、口令 `ONEBOT_TOKEN` 对齐，事件和接口走 OneBot v11 标准），**手机插件不用改**，配置也不用动。需要改的只是服务器半边的部署：把 `docker-compose.yml` 里的 LLBot 换成新程序，或让桥接服务连到你已有的 OneBot 服务。不同实现的登录方式、风控表现、图片/语音等细节支持程度可能不一样，换完按第 8 步重新测文字和图片。
+- **换非 OneBot 协议的程序**（自有协议、其他机器人框架的私有接口等）：插件还是不用改，但**服务器半边要改代码**，把和 QQ 程序对接的那部分换成新协议的收发方式。这已经不是改配置能解决的了，需要会改 `server/bridge.py`。
+
+一句话：插件只认桥接接口，不认 LLBot；LLBot 只是服务器半边默认配的 OneBot v11 实现，可以换同协议的。
 
 ---
 
